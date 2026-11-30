@@ -22,6 +22,8 @@ listen = ["onnxruntime", "librosa", "pretty-midi", "resampy<0.4.3", "mir-eval", 
 #   pip install 'torch==2.11.*' 'torchaudio==2.11.*' --index-url https://download.pytorch.org/whl/cpu
 #   pip install -e '.[cover]'
 cover = ["transkun", "audioop-lts; python_version >= '3.13'"]
+# 体でピアノを弾く（シミュ・練習。docs/design/body.md）。torch は CPU 版でよい（cover と同じ入れ方）
+body = ["mujoco>=3.2", "imageio", "imageio-ffmpeg"]
 
 [project.urls]
 Homepage = "https://github.com/oyako-li/piano-improv"
@@ -31,7 +33,7 @@ Demo = "https://oyako-li.github.io/piano-improv/"
 piano = "pianoimprov.cli:main"
 
 [tool.setuptools]
-packages = ["pianoimprov"]
+packages = ["pianoimprov", "pianoimprov.body"]
 
 [tool.setuptools.package-data]
 pianoimprov = ["web/*.html", "web/vendor/**/*"]

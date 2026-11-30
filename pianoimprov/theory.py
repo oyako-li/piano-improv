@@ -11,6 +11,7 @@ QUALITIES: dict[str, list[int]] = {
     "m11": [0, 3, 7, 10, 14, 17],
     "dom7": [0, 4, 7, 10], "dom9": [0, 4, 7, 10, 14], "7sus4": [0, 5, 7, 10], "9sus4": [0, 5, 7, 10, 14],
     "sus2": [0, 2, 7], "sus4": [0, 5, 7],
+    "dim": [0, 3, 6], "dim7": [0, 3, 6, 9],
 }
 
 # family -> 色彩の弱い順
@@ -20,6 +21,7 @@ LADDERS: dict[str, list[str]] = {
     "min": ["min", "madd9", "m7", "m9", "m11"],
     "dom": ["dom7", "7sus4", "dom9", "9sus4"],
     "sus": ["sus2", "sus4", "7sus4", "9sus4"],
+    "dim": ["dim", "dim7"],
 }
 
 MAJOR = [0, 2, 4, 5, 7, 9, 11]

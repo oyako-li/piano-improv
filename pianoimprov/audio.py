@@ -37,6 +37,15 @@ class Piano:
             heapq.heappush(self.events, (t_sample, 1, next(self.seq), "on", pitch, vel))
             heapq.heappush(self.events, (t_sample + dur_samples, 0, next(self.seq), "off", pitch, 0))
 
+    def schedule_on(self, t_sample: int, pitch: int, vel: int) -> None:
+        """鍵が沈んだ時刻だけを先に予約する（離す時刻は分かってから schedule_off で。体の打鍵を鳴らすため）。"""
+        with self.lock:
+            heapq.heappush(self.events, (t_sample, 1, next(self.seq), "on", pitch, vel))
+
+    def schedule_off(self, t_sample: int, pitch: int) -> None:
+        with self.lock:
+            heapq.heappush(self.events, (t_sample, 0, next(self.seq), "off", pitch, 0))
+
     def cancel_all(self) -> None:
         """予約を全部捨て、鳴っている音を離す（自然に減衰する）。"""
         with self.lock:

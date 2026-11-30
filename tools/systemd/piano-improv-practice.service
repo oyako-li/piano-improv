@@ -1,0 +1,10 @@
+[Unit]
+Description=piano-improv 体の夜の練習（シミュで練習し、検査の 8 曲で前の版を下回らなければ採用）
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/code/factory/piano-improv
+Environment=MUJOCO_GL=egl PYTHONUNBUFFERED=1
+# 前の日の曲で練習する（03:00 に走るので、日付は前の日）
+ExecStart=/bin/sh -c 'exec .venv/bin/python -m pianoimprov.body.practice --day $(date -d yesterday +%%Y%%m%%d)'
+Nice=10

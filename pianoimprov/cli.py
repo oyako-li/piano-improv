@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import threading
 from pathlib import Path
@@ -94,7 +95,10 @@ def cmd_serve(a) -> None:
 def cmd_render(a) -> None:
     taste = Taste(DATA, a.seed)
     piano = Piano(Path(a.sf2))
-    comp = Composer(taste.sample_piece, taste.sample_section, a.seed)
+    from .story import SyncStories, load as load_story
+    comp = Composer(taste.sample_piece, taste.sample_section, a.seed, form=a.form,
+                    stories=SyncStories(a.seed, a.theme, load_story(a.story) if a.story else None)
+                    if a.form in ("build", "song") else None)
     secs, t = [], int(SR * 0.3)
     while True:
         sec = comp.next_section()
@@ -103,7 +107,8 @@ def cmd_render(a) -> None:
         for n in sec.notes:
             piano.schedule(t + int(n.t * SR), n.pitch, n.vel, int(n.dur * SR))
         secs.append((t, sec))
-        print(f"曲{sec.piece} {sec.part:<5} {sec.key:<9} {sec.meter}/4 ♩={sec.bpm:.0f} {' '.join(sec.chords)}")
+        print(f"曲{sec.piece} {sec.part:<5} {sec.key:<9} {sec.meter}/4 ♩={sec.bpm:.0f} {' '.join(sec.chords)}"
+              + (f"  ｜{sec.story}｜{sec.scene}" if sec.scene else ""))
         t += int(sec.duration * SR)
     total = t + SR * 2
     audio = np.concatenate([piano.render(min(SR, total - i)) for i in range(0, total, SR)])
@@ -238,6 +243,10 @@ def main() -> None:
     r = sub.add_parser("render")
     r.add_argument("out", nargs="?", default="render.wav")
     r.add_argument("-n", "--pieces", type=int, default=1)
+    r.add_argument("--form", choices=("song", "build", "classic"), default=os.environ.get("PIANO_FORM", "song"),
+                   help="song：主題歌のような歌の形 / build：約 5 分で 0 から組み立てる / classic：起承転結の短い曲")
+    r.add_argument("--theme", help="最初の曲の物語のお題（例：魔女裁判）。LLM が物語と長短を決める")
+    r.add_argument("--story", help="最初の曲の物語（JSON ファイル。小説の章などから手で書いたもの。形は docs/style.md）")
     le = sub.add_parser("learn")
     le.add_argument("files", nargs="+")
     le.add_argument("-w", "--weight", type=float, default=0.5)

@@ -42,6 +42,8 @@ button{font:inherit;color:inherit}
 .live{position:absolute;top:24px;left:30px;font:600 12px var(--mono);letter-spacing:.18em;color:var(--ink);display:flex;align-items:center;gap:7px;text-shadow:0 1px 6px #000}
 .live i{width:7px;height:7px;border-radius:50%;background:#ff6b81;box-shadow:0 0 8px #ff6b81}
 .live.off i{background:var(--muted);box-shadow:none}
+.live b{font-weight:600;color:var(--muted);letter-spacing:.08em;margin-left:6px}
+.live b.on{color:#7fd8ff}
 .caster{position:absolute;right:30px;bottom:22px;font-size:12px;color:rgba(227,238,246,.75);text-shadow:0 1px 6px #000}
 .start{position:absolute;inset:0;display:grid;place-items:start center;padding-top:14%;background:radial-gradient(ellipse at center,rgba(3,9,16,.15),rgba(3,9,16,.55));cursor:pointer;border:0;width:100%}
 .start[hidden]{display:none}
@@ -70,6 +72,7 @@ button{font:inherit;color:inherit}
 .prog .parts span.done{background:rgba(143,211,255,.45)}
 .prog .parts span i{position:absolute;left:0;top:0;bottom:0;background:var(--accent);border-radius:3px}
 .prog .lbl{display:flex;justify-content:space-between;color:var(--muted);font:11px var(--mono);margin-top:6px}
+#partLbl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;margin-right:8px}
 .rate{display:flex;gap:6px}
 .rate button{height:36px;padding:0 14px;border-radius:18px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-size:13px}
 .rate button:hover{border-color:rgba(150,200,235,.45)}
@@ -79,8 +82,8 @@ button{font:inherit;color:inherit}
 .icon:hover{color:var(--ink);border-color:rgba(150,200,235,.45)}
 /* 右の列＝チャット（YouTube のライブ配信の並び）。上にタブ、真ん中にやりとり、下に入力欄 */
 .side{display:flex;flex-direction:column;min-height:0;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
-.tabs{flex:none;display:flex;align-items:center;gap:2px;padding:8px 10px;border-bottom:1px solid var(--line)}
-.tabs button{background:none;border:0;padding:4px 10px;border-radius:8px;color:var(--muted);cursor:pointer;font-size:13px;white-space:nowrap}
+.tabs{flex:none;display:flex;align-items:center;gap:0;padding:8px 8px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line)}
+.tabs button{background:none;border:0;padding:4px 8px;border-radius:8px;color:var(--muted);cursor:pointer;font-size:13px;white-space:nowrap}
 .tabs button:hover{color:var(--ink)}
 .tabs button.on{color:var(--ink);background:var(--panel2)}
 .pane{display:none;flex:1;min-height:0;overflow:hidden;padding:10px 14px}
@@ -113,6 +116,10 @@ button{font:inherit;color:inherit}
 .snaps li span{color:var(--muted);font-family:var(--mono);font-size:11px}
 .snaps li .x{background:none;color:var(--muted);padding:5px 6px}
 .snaps .empty{color:var(--muted);background:none;padding:2px}
+.st,.st ul{grid-template-columns:minmax(0,1fr)}
+.st .stnote{margin:0;font-size:12px;color:var(--muted);line-height:1.6}
+.st .stnote b{color:var(--ink);font-weight:500}
+.st li.next{outline:1px solid var(--line)}
 .keys{flex:none;color:var(--muted);font-size:11px;line-height:1.9;margin-top:auto}
 /* 言葉で伝える */
 .words{flex:none;display:flex;gap:8px;padding:10px 12px 12px;border-top:1px solid var(--line)}
@@ -190,7 +197,7 @@ kbd{font:11px var(--mono);border:1px solid var(--line);border-bottom-width:2px;b
 
   <section class="stage" id="stage">
     <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
-    <div class="live off" id="live"><i></i>LIVE</div>
+    <div class="live off" id="live"><i></i>LIVE<b id="bodyBadge" hidden title="キャラの手と鍵盤は、シミュの体が実際に弾いた動き"></b></div>
     <div class="caster" id="caster">演奏：…</div>
     <button class="start" id="start" aria-label="聴く"><span>▶ 聴く</span></button>
     <div class="toast" id="msg"></div>
@@ -223,6 +230,7 @@ kbd{font:11px var(--mono);border:1px solid var(--line);border-bottom-width:2px;b
     <div class="tabs" role="tablist">
       <button class="on" data-pane="chat" role="tab">チャット</button>
       <button data-pane="taste" role="tab">覚えたこと</button>
+      <button data-pane="st" role="tab" title="サウンドトラック（「弾いて」で覚えた曲）">サントラ</button>
       <button data-pane="recs" role="tab">残した曲</button>
     </div>
     <div class="pane chat on" id="pane-chat"><ul class="log" id="log"></ul></div>
@@ -233,6 +241,10 @@ kbd{font:11px var(--mono);border:1px solid var(--line);border-bottom-width:2px;b
         <h4>その日の終わりの好みに戻す</h4><ul id="snapDays"></ul>
       </div>
       <div class="keys"><kbd>+</kbd> いい ・ <kbd>-</kbd> 微妙 ・ <kbd>n</kbd> 次の曲 ・ <kbd>p</kbd> 止める/再開 ・ <kbd>s</kbd> 曲を残す ・ <kbd>Space</kbd> 聴く ・ <kbd>f</kbd> 全画面</div></div>
+    <div class="pane" id="pane-st"><div class="snaps st" id="st">
+        <p class="stnote" id="stNote">読み込み中…</p>
+        <ul id="stList"></ul>
+      </div></div>
     <div class="pane" id="pane-recs"><ul class="recs" id="recs"><li class="empty">まだありません</li></ul></div>
     <div class="hints" id="hints"></div>
   <form class="words" id="words" autocomplete="off">
@@ -314,7 +326,7 @@ function chatLines(m) {
   if (m.kind === "warn" && q && !/から覚え/.test(m.text)) return [you(q[1]), her(q[2].replace(/^は/, ""))];
   if (m.kind === "rate") return [you(m.text.startsWith("♥") ? "♡ いい" : "微妙"), her(m.text.replace(/^[♥×]\s*/, ""))];
   if (m.kind === "save") return [her(m.text.replace(/^保存しました: ?/, "この曲を残しました：").replace(/\.mid$/, ""))];
-  if (m.kind === "listen" || m.kind === "learn" || m.kind === "warn" || m.kind === "snap") return [her(m.text)];
+  if (m.kind === "listen" || m.kind === "learn" || m.kind === "st" || m.kind === "warn" || m.kind === "snap") return [her(m.text)];
   return [sys(m.text)];
 }
 function renderSide() {
@@ -349,6 +361,36 @@ async function pullNotes() {
   } catch {}
 }
 setInterval(pullNotes, 500);
+
+/* 体：シミュの体が実際に弾いた動き（/api/body、30 コマ/秒）。取れているあいだは、手・指・鍵盤をこれで動かす。
+   ?body=0 で今までの見た目（音符から手を動かす）に戻す */
+const BODY_ON = new URLSearchParams(location.search).get("body") !== "0";
+let bodyFrames = [], bodyInfo = null;
+async function pullBody() {
+  if (!BODY_ON) return;
+  const h = heard();
+  try {
+    const j = await (await fetch(`/api/body?from=${(h - 1).toFixed(2)}&to=${(h + 5).toFixed(2)}`)).json();
+    bodyFrames = j.frames || []; bodyInfo = j;
+  } catch {}
+}
+setInterval(pullBody, 500);
+// h の時刻のコマ（前後 2 コマのあいだを補間）。無ければ null
+function bodyAt(h) {
+  const F = bodyFrames;
+  if (!F.length || h < F[0][0] - 0.05 || h > F[F.length - 1][0] + 0.05) return null;
+  let i = 0;
+  while (i + 1 < F.length && F[i + 1][0] <= h) i++;
+  const a = F[i], b = F[Math.min(i + 1, F.length - 1)];
+  const u = b[0] > a[0] ? clamp((h - a[0]) / (b[0] - a[0]), 0, 1) : 0;
+  const keysA = new Map(a[3]), keysB = new Map(b[3]), keys = new Map();
+  for (const p of new Set([...keysA.keys(), ...keysB.keys()])) keys.set(p, lerp(keysA.get(p) || 0, keysB.get(p) || 0, u));
+  return {
+    hands: [lerp(a[1][0], b[1][0], u), lerp(a[1][1], b[1][1], u)],
+    press: a[2].map((e, k) => lerp(e, b[2][k], u)),
+    keys,
+  };
+}
 
 /* ================================================================ 場面 */
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "low-power" });
@@ -623,8 +665,9 @@ function react(m) {
   } else if (m.kind === "words") { mood.nod = 1; toast("うなずいた"); }
   else if (m.kind === "save") { toast("この曲を残しました"); loadRecs(); }
   else if (m.kind === "listen") { mood.nod = 1; toast("その曲を聴いてきます…"); }
-  else if (m.kind === "learn") { mood.happy = 1; mood.nod = 1; toast("♪ 覚えました"); }
+  else if (m.kind === "learn") { mood.happy = 1; mood.nod = 1; toast("♪ 覚えました"); loadSoundtrack(); }
   else if (m.kind === "warn") { mood.think = 1; toast(m.text.slice(0, 40)); }
+  else if (m.kind === "st") { mood.happy = 1; toast("♪ サウンドトラックから"); loadSoundtrack(); }
   else if (m.kind === "snap") { mood.nod = 1; toast(m.text.replace(/（.*/, "").slice(0, 40)); loadSnaps(); }
 }
 let toastT;
@@ -653,7 +696,21 @@ function update(dt, time) {
     }
   }
   if (seen.size > 4000) seen.clear();
+  const B = paused ? null : bodyAt(h);
+  $("#bodyBadge").hidden = !BODY_ON || !bodyInfo;
+  if (bodyInfo) {
+    const $b = $("#bodyBadge");
+    $b.textContent = B ? `体 ${bodyInfo.version}` : "体 …";
+    $b.classList.toggle("on", !!B);
+  }
   for (const [p, k] of keys) {
+    if (B) {                       // シミュの鍵の沈み（外した音は沈まない、余計な打鍵は沈む）
+      k.down = clamp(B.keys.get(p) || 0, 0, 1);
+      k.mesh.rotation.x = -k.down * 0.06;
+      k.lit = Math.max(0, k.lit - dt * 0.9);
+      k.mat.emissiveIntensity = k.lit * (k.black ? 0.9 : 0.45);
+      continue;
+    }
     const want = pressed.has(p) ? 1 : 0;
     k.down = lerp(k.down, want, clamp(dt * (want ? 40 : 14), 0, 1));
     k.mesh.rotation.x = -k.down * 0.06;
@@ -671,6 +728,16 @@ function update(dt, time) {
       const k = clamp(dt * 3, 0, 1);
       H.x = lerp(H.x, hd === "l" ? 0.1 : -0.1, k); H.y = lerp(H.y, seatY + 0.12, k); H.z = lerp(H.z, 0.1, k);
       P.to = P.from = H.x; P.t1 = 0;
+      continue;
+    }
+    if (B) {                       // シミュの体の手の位置と、指ごとの押し込み（-：浮かせる、+：押す）
+      const x = -B.hands[hd === "l" ? 0 : 1] * KEY_W;
+      H.x = lerp(H.x, x, clamp(dt * 30, 0, 1));
+      P.to = P.from = H.x; P.t1 = 0;
+      for (let k = 0; k < 5; k++) pr[k] = B.press[(hd === "l" ? 0 : 5) + k];
+      const down = pr.reduce((a, e) => a + Math.max(0, e), 0);
+      H.y = lerp(H.y, keyTop + lift[hd] - Math.min(0.006, down * 0.002), clamp(dt * 25, 0, 1));
+      H.z = lerp(H.z, KEY_Z - 0.04, clamp(dt * 8, 0, 1));
       continue;
     }
     const mine = notes.filter(n => n[4] === hd);
@@ -796,7 +863,7 @@ function update(dt, time) {
 }
 
 /* ================================================================ 画面の文字 */
-const PART = { cover: "耳コピ", intro: "イントロ", outro: "アウトロ", "A'": "A′", "B'": "B′", S: "サビ", "S'": "サビ′" };
+const PART = { cover: "耳コピ", intro: "イントロ", outro: "アウトロ", "A'": "A′", "B'": "B′", S: "サビ", "S'": "サビ′", inter: "間奏", C: "Cメロ", Sq: "落ちサビ" };
 let shownKey = "", partsPiece = null;
 function showNow(sec, h) {
   $("#live").classList.toggle("off", !listening);
@@ -807,7 +874,8 @@ function showNow(sec, h) {
   const key = `${sec.piece}:${sec.part}:${sec.start}`;
   if (key !== shownKey) {
     shownKey = key;
-    $("#title").textContent = sec.part === "cover" ? `「${sec.title}」耳コピ` : `曲 ${sec.piece} ・ ${PART[sec.part] ?? sec.part}`;
+    $("#title").textContent = sec.part === "cover" ? `「${sec.title}」耳コピ`
+      : sec.story ? `「${sec.story}」 ・ ${PART[sec.part] ?? sec.part}` : `曲 ${sec.piece} ・ ${PART[sec.part] ?? sec.part}`;
     $("#meta").textContent = `${sec.key} ・ ${sec.meter}/4 ・ ♩=${sec.bpm}`;
     document.title = `♪ 曲 ${sec.piece} ・ ${sec.key} — Amane`;
     $("#chips").innerHTML = sec.chords.map(c => `<span class="chip">${c}</span>`).join("");
@@ -827,7 +895,9 @@ function showNow(sec, h) {
     el.classList.toggle("done", i < idx);
     el.querySelector("i").style.width = i === idx ? `${u * 100}%` : "0";
   });
-  $("#partLbl").textContent = `${PART[sec.part] ?? sec.part}　${Math.floor(h - sec.start)} / ${Math.round(sec.end - sec.start)} 秒`;
+  // 組み立てる曲は、いまの場面の一文を出す（物語の場面の順に弾いているので）
+  $("#partLbl").textContent = `${sec.scene || (PART[sec.part] ?? sec.part)}　${Math.floor(h - sec.start)} / ${Math.round(sec.end - sec.start)} 秒`;
+  $("#partLbl").title = sec.scene || "";
   const s = Math.max(0, Math.floor(h));
   $("#tc").textContent = [s / 3600, (s % 3600) / 60, s % 60].map(x => String(Math.floor(x)).padStart(2, "0")).join(":");
 }
@@ -849,6 +919,18 @@ function frame() {
 frame();
 window.__piano = {
   camera, scene, timing: () => ({ updateMs: lastUpdateMs }),
+  // 確かめ用：体のコマの状態と、手の位置
+  bodyState: () => {
+    const h = heard(), B = bodyAt(h);
+    return { h, B: !!B, n: bodyFrames.length, f0: bodyFrames[0]?.[0], f1: bodyFrames.at(-1)?.[0], hands: [hand.l.x, hand.r.x],
+             press: [...press.l, ...press.r].map(x => +x.toFixed(2)), vrm: !!vrm, listening };
+  },
+  // 確かめ用：いま沈んでいる鍵（体のコマから）と、近い方の手の中心との距離（m）
+  bodyReach: () => {
+    const B = bodyAt(heard());
+    if (!B) return null;
+    return [...B.keys].filter(([p, f]) => f > 0.5).map(([p]) => Math.min(Math.abs(keyX(p) - hand.l.x), Math.abs(keyX(p) - hand.r.x)));
+  },
   // 確かめ用：いま沈んでいる鍵盤と、それを弾く手の中心との距離（m）
   reach: () => {
     const h = heard();
@@ -926,6 +1008,34 @@ $("#snapForm").onsubmit = async e => {
   if (j.error) toast(j.error); else $("#snapName").value = "";
 };
 loadSnaps();
+/* サウンドトラック（「弾いて」で覚えた曲。即興の曲のあいだに、ときどき自分から弾く） */
+async function loadSoundtrack() {
+  try {
+    const j = await (await fetch("/api/soundtrack")).json();
+    const nx = j.items.find(x => x.id === j.next);
+    $("#stNote").innerHTML = !j.items.length
+      ? "「弾いて ＋ 曲の URL」と送った曲が、ここに入ります。"
+      : j.queued.length ? `次の曲の切れ目で「<b>${esc(j.queued[0])}</b>」を弾きます。`
+      : `即興の曲 ${j.every} 曲ごとに 1 曲、いちばん長く弾いていない曲を弾きます。次は「<b>${esc(nx?.title ?? "")}</b>」（あと ${j.until_next} 曲）。`;
+    $("#stList").innerHTML = j.items.length ? j.items.map(x =>
+      `<li class="${x.id === j.next ? "next" : ""}"><b title="${esc(x.title)}">${esc(x.title)}</b><span title="弾いた回数">${x.plays} 回</span><button data-play="${esc(x.id)}" title="いまの曲を締めたあとに弾く">次に弾く</button><button class="x" data-del="${esc(x.id)}" title="サウンドトラックから外す" aria-label="外す">✕</button></li>`).join("")
+      : `<li class="empty">まだありません</li>`;
+  } catch {}
+}
+$("#st").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-play],button[data-del]");
+  if (!b) return;
+  if (b.dataset.del) {
+    if (!confirm("この曲をサウンドトラックから外しますか？（耳コピは残るので、もう一度「弾いて」と送れば戻ります）")) return;
+    await post("/api/soundtrack/delete", { id: b.dataset.del });
+  } else {
+    const j = await post("/api/soundtrack/play", { id: b.dataset.play });
+    if (j.error) toast(j.error);
+  }
+  loadSoundtrack();
+});
+loadSoundtrack();
+setInterval(() => { if ($("#pane-st").classList.contains("on")) loadSoundtrack(); }, 5000);
 $("#full").onclick = () => document.fullscreenElement ? document.exitFullscreen() : stage.requestFullscreen?.();
 $("#shot").onclick = () => {
   renderer.render(scene, camera);                       // 描いた直後に取り出す

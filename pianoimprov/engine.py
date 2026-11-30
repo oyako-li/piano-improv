@@ -17,6 +17,7 @@ from .audio import SR, LiveOutput, Piano
 from .composer import Composer, Section
 from .style import PARAMS
 from .snapshots import Snapshots
+from .soundtrack import EVERY, Soundtrack
 from .taste import FOCUS, Taste
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -85,9 +86,17 @@ class Engine:
         self.data = data
         self.taste = Taste(data, seed)
         self.snapshots = Snapshots(data)
+        self.soundtrack = Soundtrack(data)
+        self._since_cover = 0             # 前に耳コピの曲を弾いてから、即興の曲を何曲弾いたか
         self.piano = Piano(Path(sf2))
         self.out = LiveOutput(self.piano, speaker=speaker)
-        self.composer = Composer(self.taste.sample_piece, self.taste.sample_section, seed)
+        # 曲の形：既定は「主題歌のような歌の形」（song.py）。PIANO_FORM=build で 0 から組み立てる曲、classic で起承転結の短い曲
+        self.form = os.environ.get("PIANO_FORM", "song")
+        # 組み立てる曲は 1 曲ごとに物語を作り、その場面の並びで弾く（story.py。LLM は PIANO_STORY_LLM、off で手持ちの型だけ）
+        from .story import StoryMaker
+        self.stories = StoryMaker(seed) if self.form in ("build", "song") else None
+        self.composer = Composer(self.taste.sample_piece, self.taste.sample_section, seed, form=self.form,
+                                 stories=self.stories)
         self.timeline: list[tuple[int, int, Section]] = []    # (開始サンプル, 終了サンプル, section)
         self.until = int(SR * 0.3)
         self.lock = threading.RLock()
@@ -101,6 +110,10 @@ class Engine:
         self._announced: int | None = None
         self._learning = threading.Lock()   # 曲を聴いて覚えるのは一度に 1 曲
         self.pending: deque[tuple[Section, dict, dict, str]] = deque()   # 曲の切れ目で弾く耳コピ
+        # 耳コピの曲を、楽譜の音ではなく体（body/live.py）が実際に押した鍵で鳴らすか。体がつながったら True
+        self.body_audio = False
+        self.body_late = 0                # 体の打鍵が、鳴らす時刻に間に合わなかった数
+        self._body_on: set[int] = set()    # 体の打鍵で鳴らしている音
         self.thread = threading.Thread(target=self._loop, daemon=True)
         self.thread.start()
 
@@ -115,16 +128,24 @@ class Engine:
         while self.running:
             with self.lock:
                 while not self.paused and self.until - self.piano.sample < self.LOOKAHEAD * SR:
+                    if self.composer.piece_done() and not self.pending and self._since_cover >= EVERY:
+                        self._queue_soundtrack()
                     if self.pending and self.composer.piece_done():
                         sec = self._start_cover()
+                        self._since_cover = 0
                     else:
+                        if self.composer.piece_done():
+                            self._since_cover += 1
                         sec = self.composer.next_section()
                     start = self.until
-                    for n in sec.notes:
-                        self.piano.schedule(start + int(n.t * SR), n.pitch, n.vel, int(n.dur * SR))
+                    if not (self.body_audio and sec.part == "cover"):     # 耳コピは体の打鍵で鳴らす（body_key）
+                        for n in sec.notes:
+                            self.piano.schedule(start + int(n.t * SR), n.pitch, n.vel, int(n.dur * SR))
                     self.until = start + int(sec.duration * SR)
                     self.timeline.append((start, self.until, sec))
                     self.timeline = self.timeline[-60:]
+                    if self.listeners > 0 and sec.part != "cover":
+                        self._log_section(sec)
             cur = self.current()
             if cur and id(cur) != self._announced:
                 self._announced = id(cur)
@@ -132,6 +153,76 @@ class Engine:
                 if self.on_section:
                     self.on_section(cur)
             time.sleep(0.05)
+
+    def body_key(self, pitch: int, t: float, vel: int | None) -> None:
+        """体の鍵が沈んだ（vel あり）・戻った（vel None）。t はエンジンの秒。耳コピの曲のあいだだけ鳴らす。"""
+        if not self.body_audio:
+            return
+        s = int(t * SR)
+        with self.lock:
+            if vel is None:                       # 鳴らした音は、曲が終わったあとでも必ず離す
+                if pitch in self._body_on:
+                    self._body_on.discard(pitch)
+                    self.piano.schedule_off(s, pitch)
+                return
+            e = self._current_entry(s)
+            if e is None or e[2].part != "cover":
+                return
+            if s < self.piano.sample:
+                self.body_late += 1
+            self._body_on.add(pitch)
+            self.piano.schedule_on(s, pitch, vel)
+
+    def _log_section(self, sec: Section) -> None:
+        """聴かれたセクションを、体の夜の練習の材料として data/body/pieces/<日付>.jsonl に足す（耳コピは入れない）。"""
+        try:
+            d = self.data / "body" / "pieces"
+            d.mkdir(parents=True, exist_ok=True)
+            row = {"at": round(time.time(), 2), "piece": sec.piece, "index": sec.index, "part": sec.part,
+                   "bpm": round(sec.bpm, 2), "duration": round(sec.duration, 3),
+                   "notes": [[round(n.t, 4), round(n.dur, 4), n.pitch, n.vel, n.part] for n in sec.notes]}
+            with (d / time.strftime("%Y%m%d.jsonl")).open("a") as f:
+                f.write(json.dumps(row) + "\n")
+        except OSError:
+            pass
+
+    def _queue_soundtrack(self, it: dict | None = None) -> bool:
+        """サウンドトラックの曲（省略でいちばん長く弾いていない曲）を、次の曲として弾く。"""
+        from . import cover
+        it = it or self.soundtrack.next()
+        had = cover.load(self.soundtrack.covers / it["cover"]) if it else None
+        sec = _cover_section(had[0], had[1], dict(self.taste.mu)) if had and had[1].get("est") else None
+        if sec is None:
+            self._since_cover = 0          # 弾ける曲が無い。次の機会まで待つ
+            return False
+        self.soundtrack.played(it)
+        self.pending.append((sec, had[1]["est"], had[1], it.get("src", "")))
+        self.version += 1
+        self._say(f"サウンドトラックから「{it['title'][:60]}」を弾きます", "st")
+        return True
+
+    def soundtrack_list(self) -> dict:
+        nxt = self.soundtrack.next()
+        return {"items": self.soundtrack.list(), "next": nxt["cover"] if nxt else None, "every": EVERY,
+                "until_next": max(0, EVERY - self._since_cover),
+                "queued": [x[2].get("title", "") for x in self.pending]}
+
+    def soundtrack_play(self, cover_id: str) -> bool:
+        """サウンドトラックの曲を、いまの曲を締めたあとに弾く。"""
+        it = self.soundtrack.get(cover_id)
+        if it is None:
+            return False
+        with self.lock:
+            if not self._queue_soundtrack(it):
+                return False
+            self.composer.wrap_up_piece()
+        return True
+
+    def soundtrack_remove(self, cover_id: str) -> bool:
+        ok = self.soundtrack.remove(cover_id)
+        if ok:
+            self.version += 1
+        return ok
 
     def _start_cover(self) -> Section:
         """曲の切れ目で、耳コピの曲を弾き始める。そのあとの即興はその曲に寄せる。"""
@@ -169,6 +260,21 @@ class Engine:
         self.taste.rate(cur.theta, r, meta)
         self._say(f"{'♥' if r > 0 else '×'} 覚えました（曲{cur.piece} {cur.part}・評価 {self.taste.n} 回目）",
                   "rate")
+        return True
+
+    def story_theme(self, theme: str) -> bool:
+        """お題で物語を作り、できたらいまの曲を締めて、次の曲をその物語で弾く（組み立てる曲のとき）。"""
+        if self.stories is None:
+            self._say("物語から組むのは、歌の形・組み立てる曲（PIANO_FORM=song・build）のときだけです", "warn")
+            return False
+        self._say(f"「{theme}」の物語を考えています", "story")
+
+        def ready(st):
+            with self.lock:
+                self.composer.wrap_up_piece()
+            self._say(f"物語「{st['title']}」（{len(st['scenes'])} 場面・{'短調' if st.get('minor') else '長調'}）。"
+                      "いまの曲を締めたら、この物語で弾きます", "story")
+        self.stories.set_theme(theme, ready, lambda err: self._say(f"物語を作れませんでした：{err}", "warn"))
         return True
 
     def words(self, text: str) -> None:
@@ -298,10 +404,12 @@ class Engine:
             with self.lock:
                 self.composer.wrap_up_piece()
                 self.pending.append((sec, info["est"], info, src))
+            new = self.soundtrack.add(path, info["title"], src)
             self.version += 1
             m, s = divmod(round(sec.duration), 60)
             self._say(f"「{info['title'][:60]}」を耳で写しました（{m} 分 {s:02d} 秒・{len(notes)} 音・{note}）。"
-                      "いまの曲を締めたら弾きます。そのあとはこの曲に寄せて即興します", "learn")
+                      "いまの曲を締めたら弾きます。そのあとはこの曲に寄せて即興します"
+                      + ("。サウンドトラックに入れて、ときどき弾きます" if new else ""), "learn")
         finally:
             self._learning.release()
 
@@ -377,14 +485,15 @@ class Engine:
         if e:
             s, end, sec = e
             cur = {"piece": sec.piece, "part": sec.part, "key": sec.key, "meter": sec.meter,
-                   "bpm": round(sec.bpm), "chords": sec.chords,
+                   "bpm": round(sec.bpm), "chords": sec.chords, "story": sec.story, "scene": sec.scene,
                    "elapsed": (now - s) / SR, "length": (end - s) / SR}
         recent = [{"start": s / SR, "end": e / SR, "piece": sec.piece, "part": sec.part, "key": sec.key,
                    "meter": sec.meter, "bpm": round(sec.bpm), "chords": sec.chords,
-                   "index": sec.index, "plan": list(sec.plan), "title": sec.title}
+                   "index": sec.index, "plan": list(sec.plan), "title": sec.title,
+                   "story": sec.story, "scene": sec.scene}
                   for s, e, sec in self.timeline[-6:]]
         return {
-            "version": self.version, "paused": self.paused, "current": cur, "listeners": self.listeners,
+            "version": self.version, "paused": self.paused, "current": cur, "listeners": self.listeners, "form": self.form,
             "now": now / SR, "generated": self.piano.sample / SR, "recent": recent,
             "taste": {"mu": self.taste.mu, "n": self.taste.n, "spread": self.taste.spread,
                       "focus": ({"title": self.taste.focus["title"], "left": len(FOCUS) - self.taste.focus["i"]}

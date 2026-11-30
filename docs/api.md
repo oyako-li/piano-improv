@@ -36,6 +36,7 @@
   "version": 123,                 // 状態が変わるたびに増える
   "paused": false,
   "listeners": 1,                 // /stream を聴いている数
+  "form": "song",                 // 曲の形。song＝主題歌のような歌の形（既定）/ build＝約 5 分で 0 から組み立てる / classic＝起承転結の短い曲（PIANO_FORM）
   "now": 812.4,                   // いま鳴っている位置（秒）
   "generated": 818.1,             // どこまで作ったか（秒）
   "current": {"piece": 12, "part": "A", "key": "E♭ major", "meter": 3, "bpm": 58,

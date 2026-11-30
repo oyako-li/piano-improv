@@ -13,7 +13,7 @@
   GET  /api/taste?at=        その時刻（epoch 秒、省略でいま）の好み
   GET  /recordings/<name>    保存した MIDI のダウンロード
   POST /api/rate     {"r": 1, "at": 12.3}  評価（-2..2）。at は聴いた時刻（配信の遅れの補正、省略可）
-  POST /api/words    {"text": "..."}   言葉の指示
+  POST /api/words    {"text": "..."}   言葉の指示。「物語：魔女裁判」や「"魔女裁判"」は物語のお題（次の曲をその物語で）
   POST /api/learn    {"src": "https://youtu.be/..."}  その曲を聴いて曲調へ好みを寄せる（YouTube・ニコニコ・SoundCloud）
   POST /api/perform  {"src": "https://youtu.be/..."}  その曲を書き起こして弾く（耳コピ）。そのあとはその曲に寄せて即興する
   POST /api/param    {"name": "tempo", "value": 0.3}
@@ -21,6 +21,10 @@
   POST /api/snapshots         {"name": "雨の夜", "at": 1764000000}  好みをしまう（at は省略でいま）
   POST /api/snapshots/load    {"id": 3} か {"at": 1764000000}       しまった好み・過去の時点の好みを呼び出す
   POST /api/snapshots/delete  {"id": 3}
+  GET  /api/body?from=&to=   その時間（エンジンの秒）の体の動き（シミュの体が弾いた手・指・鍵。30 コマ/秒）
+  GET  /api/soundtrack        サウンドトラック（「弾いて」で覚えた曲）と、次に弾く曲
+  POST /api/soundtrack/play   {"id": "yt_xxx.json"}  その曲を、いまの曲を締めたあとに弾く
+  POST /api/soundtrack/delete {"id": "yt_xxx.json"}  一覧から外す（耳コピのファイルは残す）
 """
 from __future__ import annotations
 
@@ -50,6 +54,23 @@ PLAY_WORDS = r"(この曲|これ|の曲|みたいな|みたいに|っぽい|っ�
 
 
 def make_handler(eng: Engine):
+    body: list = []
+    body_lock = threading.Lock()
+
+    def live_body():
+        """演奏中の体のシミュ。耳コピの曲を体の打鍵で鳴らすとき（既定。PIANO_BODY_AUDIO=0 で楽譜の音）は最初から、
+        そうでなければ最初に取りに来たときに作る。"""
+        with body_lock:
+            if not body:
+                from .body.live import LiveBody
+                audio = os.environ.get("PIANO_BODY_AUDIO", "1") != "0"
+                body.append(LiveBody(eng, eng.data, on_key=eng.body_key if audio else None))
+                eng.body_audio = audio
+            return body[0]
+
+    if os.environ.get("PIANO_BODY_AUDIO", "1") != "0":
+        live_body()
+
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
@@ -108,6 +129,13 @@ def make_handler(eng: Engine):
                 except (KeyError, ValueError):
                     return self._json({"error": "from と to（秒）が要ります"}, 400)
                 self._json({"notes": eng.notes(a, min(b, a + 30))})
+            elif path == "/api/body":
+                q = dict(x.split("=", 1) for x in self.path.partition("?")[2].split("&") if "=" in x)
+                try:
+                    a, b = float(q["from"]), float(q["to"])
+                except (KeyError, ValueError):
+                    return self._json({"error": "from と to（秒）が要ります"}, 400)
+                self._json(live_body().frames_between(a, min(b, a + 15)))
             elif path == "/api/state":
                 self._json(eng.state())
             elif path == "/api/params":
@@ -116,6 +144,8 @@ def make_handler(eng: Engine):
                 self._json(eng.recordings())
             elif path == "/api/snapshots":
                 self._json(eng.snapshot_list())
+            elif path == "/api/soundtrack":
+                self._json(eng.soundtrack_list())
             elif path == "/api/taste":
                 q = dict(x.split("=", 1) for x in self.path.partition("?")[2].split("&") if "=" in x)
                 try:
@@ -224,6 +254,14 @@ def make_handler(eng: Engine):
                         return self._json({"error": "text is empty"}, 400)
                     # 「演奏して https://…」のように言葉に曲の URL が入っていたら、その曲を聴いて寄せる。
                     # 残りの言葉が「演奏して」「っぽく」だけでなければ、言葉の指示としても受ける
+                    # 「物語：魔女裁判」「お題：…」、または「"魔女裁判"」のように引用符だけで囲んだ言葉は、物語のお題にする
+                    t = re.match(r"^(?:物語|お題|テーマ)\s*[:：]\s*(.+)$", text) or \
+                        re.match(r'^["“「『](.{1,60})["”」』]$', text)
+                    if t:
+                        theme = t.group(1).strip()[:60]
+                        ok = eng.story_theme(theme)
+                        return self._json({"ok": ok, "theme": theme} if ok else {"error": "いまの曲の形では物語を使いません"},
+                                          200 if ok else 409)
                     m = re.search(r"https?://[^\s　]+", text)
                     if m:
                         from .listen import allowed_url
@@ -273,6 +311,12 @@ def make_handler(eng: Engine):
                     else:
                         ok = eng.snapshot_load(at=float(b["at"]))
                     return self._json({"ok": True} if ok else {"error": "その好みはありません"}, 200 if ok else 404)
+                if path == "/api/soundtrack/play":
+                    ok = eng.soundtrack_play(str(b["id"]))
+                    return self._json({"ok": True} if ok else {"error": "その曲は弾けません"}, 200 if ok else 404)
+                if path == "/api/soundtrack/delete":
+                    ok = eng.soundtrack_remove(str(b["id"]))
+                    return self._json({"ok": ok}, 200 if ok else 404)
                 if path == "/api/snapshots/delete":
                     ok = eng.snapshots.delete(int(b["id"]))
                     return self._json({"ok": ok}, 200 if ok else 404)
