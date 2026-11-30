@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Amane — 試聴</title>
-<meta name="description" content="落ち着いて優雅なピアノをずっと即興で弾き続け、聴き手の好みを学ぶ AI。そのデモ演奏 3 曲。">
+<meta name="description" content="落ち着いて優雅なピアノをずっと即興で弾き続け、聴き手の好みを学ぶ AI。そのデモ演奏 2 曲。">
 <meta property="og:title" content="Amane — 試聴">
-<meta property="og:description" content="印象派と日本の映画音楽のあいだで、ずっと即興で弾き続けるピアノの AI。デモ演奏 3 曲。">
+<meta property="og:description" content="印象派と日本の映画音楽のあいだで、ずっと即興で弾き続けるピアノの AI。デモ演奏 2 曲。">
 <meta property="og:image" content="https://oyako-li.github.io/piano-improv/screen.jpg">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='1' y='3' width='14' height='10' rx='1.5' fill='%230b2236'/%3E%3Cg fill='%238fd3ff'%3E%3Crect x='2.5' y='4.5' width='2' height='7'/%3E%3Crect x='5.5' y='4.5' width='2' height='7'/%3E%3Crect x='8.5' y='4.5' width='2' height='7'/%3E%3Crect x='11.5' y='4.5' width='2' height='7'/%3E%3C/g%3E%3C/svg%3E">
 <style>
@@ -144,12 +144,12 @@ button{font:inherit;color:inherit}
   <section class="stage" id="stage" aria-label="デモ演奏">
     <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
     <div class="live" id="live"><i></i>DEMO</div>
-    <div class="caster">初期設定のまま・3 曲</div>
-    <button class="start" id="start" aria-label="聴く"><div><span>▶ 聴く</span><small>デモ演奏 3 曲・約 7 分</small></div></button>
+    <div class="caster">初期設定のまま・2 曲</div>
+    <button class="start" id="start" aria-label="聴く"><div><span>▶ 聴く</span><small>デモ演奏 2 曲・約 12 分</small></div></button>
   </section>
   <div class="caption">
     <div class="av" title="Amane">天</div>
-    <div class="now"><span class="t" id="title">Amane</span><span class="m" id="meta">デモ演奏 3 曲</span></div>
+    <div class="now"><span class="t" id="title">Amane</span><span class="m" id="meta">デモ演奏 2 曲</span></div>
     <div class="chips" id="chips"></div>
   </div>
   <div class="player">
@@ -169,14 +169,14 @@ button{font:inherit;color:inherit}
     </div>
     <div class="pane chat on" id="pane-chat"><ul class="log" id="log"></ul></div>
     <div class="pane" id="pane-pieces">
-      <p class="credit">まだ何も教えていない、初期設定のままで弾いた 3 曲です。押すとその曲から聴けます。</p>
+      <p class="credit">まだ何も教えていない、初期設定のままで弾いた 2 曲です。押すとその曲から聴けます。</p>
       <ul class="pieces" id="pieces"></ul>
     </div>
     <div class="pane about" id="pane-about">
       <p>落ち着いて優雅なピアノを、PC でずっと即興で弾き続ける AI です。聴きながら「いい」「微妙」と伝えると、だんだん自分の好みに寄っていきます。</p>
       <ul>
         <li>印象派（平行和音・揺れる maj7）と、日本の映画音楽系（王道進行・カノン風の下降バス・ヨナ抜き）のあいだで、曲を次々に作って弾きます</li>
-        <li>1 曲ごとに起承転結があり、サビで盛り上がって主題に戻ります。盛り上がりの大きさも好みのうちです</li>
+        <li>1 曲は主題歌のような歌の形です。A メロ・B メロ・サビを 2 回、C メロ・落ちサビ・半音上のラスサビ。旋律は先に作曲していて、同じメロディは同じ旋律で戻ります</li>
         <li>好みは評価・言葉（「もっと静かに」「雨の夜っぽく」）・好きな曲の URL や MIDI で教えられます</li>
         <li>作曲は音楽理論のルールと乱数。GPU はいりません。音は Salamander Grand Piano</li>
       </ul>
@@ -200,7 +200,8 @@ const $ = s => document.querySelector(s);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, k) => a + (b - a) * k;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const fmt = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
-const PART = { intro: "イントロ", outro: "アウトロ", "A'": "A′", "B'": "B′", S: "サビ", "S'": "サビ′" };
+const PART = { intro: "イントロ", outro: "アウトロ", A: "Aメロ", "A'": "Aメロ′", B: "Bメロ", S: "サビ", "S'": "ラスサビ",
+               inter: "間奏", C: "Cメロ", Sq: "落ちサビ" };
 const partName = p => PART[p] ?? p;
 const audio = $("#audio");
 
@@ -235,7 +236,7 @@ const toggle = () => audio.paused ? audio.play() : audio.pause();
 function seek(t) { audio.currentTime = t; lastSec = null; audio.play(); }
 audio.onplay = () => { if (audio.currentTime < 1) lastSec = null; setPlaying(true); };
 audio.onpause = () => setPlaying(false);
-audio.onended = () => { setPlaying(false); say("3 曲おわりです。手元で動かすと、ずっと弾き続けます", END, true); };
+audio.onended = () => { setPlaying(false); say("2 曲おわりです。手元で動かすと、ずっと弾き続けます", END, true); };
 $("#start").onclick = () => audio.play();
 $("#play").onclick = toggle;
 $("#stage").addEventListener("click", e => { if (!e.target.closest("button,a,input")) toggle(); });
@@ -259,12 +260,12 @@ function say(text, t, sys = false) {
   while ($("#log").children.length > 40) $("#log").firstElementChild.remove();
 }
 const LINES = {
-  intro: s => `曲 ${s.piece}、${s.key}・${s.meter}/4・♩=${s.bpm} で始めます`,
-  A: () => "主題です", "A'": () => "主題を、少し形を変えてもう一度",
-  B: s => s.key === pieces.find(p => p.piece === s.piece)?.key ? "ここで少し景色を変えます" : `${s.key} へ移って、景色を変えます`,
-  S: () => "ここがいちばん高いところ", "S'": () => "もう一度、さっきより強く",
-  outro: () => "静かに閉じます",
+  intro: s => `曲 ${s.piece}、${s.key}・♩=${s.bpm}。サビの頭から始めます`,
+  S: () => "サビ。低い所から跳び上がります", "S'": s => `ラスサビ。半音上の ${s.key} へ`,
+  Sq: () => "落ちサビ。静かに、同じ旋律を", outro: () => "サビの頭で閉じます",
 };
+// 場面の一文があれば、それを言う（物語の場面に合わせて曲が進む）
+const secLine = s => s.scene ? `${partName(s.part)}｜${s.scene}` : (LINES[s.part] || (() => partName(s.part)))(s);
 
 /* ================================================================ 表示 */
 let lastSec = null;
@@ -272,7 +273,7 @@ function showNow(t) {
   const s = secAt(t);
   if (!s) return;
   if (s !== lastSec) {
-    if (!audio.paused && Math.abs(t - s.t) < 2) say((LINES[s.part] || (() => partName(s.part)))(s), s.t);
+    if (!audio.paused && Math.abs(t - s.t) < 2) say(secLine(s), s.t);
     lastSec = s;
     $("#title").textContent = `曲 ${s.piece} ・ ${partName(s.part)}`;
     $("#meta").textContent = `${s.key} ・ ${s.meter}/4 ・ ♩=${s.bpm}`;

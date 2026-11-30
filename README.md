@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://oyako-li.github.io/piano-improv/"><img src="https://img.shields.io/badge/%E2%96%B6%20%E8%A9%A6%E8%81%B4-%E3%83%87%E3%83%A2%E6%BC%94%E5%A5%8F%203%20%E6%9B%B2-7a5a3c?style=for-the-badge&labelColor=2b2420" alt="デモ演奏を聴く"></a>
+  <a href="https://oyako-li.github.io/piano-improv/"><img src="https://img.shields.io/badge/%E2%96%B6%20%E8%A9%A6%E8%81%B4-%E3%83%87%E3%83%A2%E6%BC%94%E5%A5%8F%202%20%E6%9B%B2-7a5a3c?style=for-the-badge&labelColor=2b2420" alt="デモ演奏を聴く"></a>
   <a href="#はじめかた"><img src="https://img.shields.io/badge/run-locally-a08060?style=for-the-badge&labelColor=2b2420" alt="はじめかた"></a>
 </p>
 

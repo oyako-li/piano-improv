@@ -51,8 +51,9 @@ tools/get_piano.sh                      # 音源（assets/ に約 1.2GB。コミ
 
 ```bash
 D=$(mktemp -d)
-PIANO_DATA=$D .venv/bin/piano --seed 7 render -n 3 /tmp/demo.wav
+export PIANO_STORY_LLM=off              # 物語は手持ちの型で（LLM の物語は毎回変わり、render と時刻表が別の曲になる）
+PIANO_DATA=$D .venv/bin/piano --seed 7 render -n 2 /tmp/demo.wav     # 歌の形で 2 曲（約 12 分）
 ffmpeg -y -i /tmp/demo.wav -c:a libmp3lame -b:a 160k docs/demo.mp3
 cp /tmp/demo.mid docs/demo.mid
-PIANO_DATA=$D .venv/bin/python tools/demo_timeline.py 7 3 > docs/demo.json   # 曲・セクションの時刻と音符（ページの表示と鍵盤の動き用）
+PIANO_DATA=$D .venv/bin/python tools/demo_timeline.py 7 2 > docs/demo.json   # 曲・セクションの時刻と音符（ページの表示と鍵盤の動き用）
 ```
